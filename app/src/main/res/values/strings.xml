@@ -17,11 +17,24 @@
     <string name="share_url">Поделиться ссылкой</string>
     <string name="settingIntentType">text/plain</string>
     <string name="settingIntentWrType">mailto:</string>
-
     <string name="BreakSearch">Ничего не нашлось</string>
     <string name="BreakConnect">Проблемы со связью \n\n Загрузка не удалась. Проверьте подключение к интернету</string>
     <string name="Update">Обновить</string>
-
     <string name="titleHistoryBlock">Вы искали</string>
     <string name="buttonClearHistory">Очистить историю</string>
-    </resources>
+    <string name="DescriptionNestedScrollView">Прокрутка</string>
+    <string name="textTrackCountry">Страна</string>
+    <string name="textTrackGenre">Жанр</string>
+    <string name="textTrackYear">Год</string>
+    <string name="textTrackTimeMillis">Длительность</string>
+    <string name="textTrackAlbum">Альбом</string>
+    <string name="UrlSource">https://itunes.apple.com</string>
+    <string name="contentDescriptionBack">back</string>
+    <string name="contentDescriptionTrackCover">track cover</string>
+    <string name="contentDescriptionTrackPlay">track play</string>
+    <string name="contentDescriptionTrackAdd">adding a track to a playlist</string>
+    <string name="contentDescriptionTrackLike">track like</string>
+    <string name="withoutData">Данные отсутствуют</string>
+    <string name="withoutTrack">Выберите трек</string>
+
+</resources>

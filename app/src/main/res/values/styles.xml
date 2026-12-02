@@ -134,4 +134,14 @@
         <item name="android:textSize">@dimen/smallTextv2</item>
         <item name="android:layout_margin">@dimen/margingBig</item>
     </style>
+
+    <style name="CommonTextStyleMediaSearch" parent="">
+        <item name="android:textSize">@dimen/smallTextv3</item>
+        <item name="android:fontFamily">@font/ys_display_medium</item>
+        <item name="android:textColor">?attr/colorPrimaryVariant</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+
+    </style>
+
 </resources>
