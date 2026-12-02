@@ -1,5 +1,6 @@
 package com.example.playlistmaker
 
+import android.content.Intent
 import android.util.TypedValue
 import android.view.View
 import android.widget.ImageView
@@ -41,6 +42,7 @@ class TrackViewHolder(itemView: View, private val onTrackClick: (Track) -> Unit)
         itemView.findViewById<TextView>(R.id.tvTrackName).text = item.trackName
         itemView.setOnClickListener {
             onTrackClick(item) // вызываем обработчик с данными трека
+
         }
     }
 

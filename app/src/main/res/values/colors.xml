@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
     <color name="YpBlack">#FF000000</color>
     <color name="YpWhite">#FFFFFFFF</color>
     <color name="YPTextGray">#AEAFB4</color>
@@ -16,4 +15,5 @@
     <color name="Red">#44000000</color>
     <color name="WhiteRGB">#FFFFFF</color>
     <color name="YpYellow">#FCD452</color>
+    <color name="GrayWithfillAlpha">#C6C6C8</color>
 </resources>
