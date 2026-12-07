@@ -3,6 +3,7 @@ package com.example.playlistmaker
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Bundle
 import android.text.TextWatcher
 import android.widget.EditText
@@ -66,48 +67,39 @@ class SearchActivity : AppCompatActivity() {
         // Вторым параметром мы передаём значение по умолчанию
         searchInput = savedInstanceState.getString(PRODUCT_AMOUNT, AMOUNT_DEF)
     }
-
-    private val trackBaseUrl = "https://itunes.apple.com"
-
-    private val retrofit = Retrofit.Builder()
-        .baseUrl(trackBaseUrl)
-        .addConverterFactory(GsonConverterFactory.create())
-        .build()
-
-    private val TracksService = retrofit.create(trackApi::class.java)
-
+    private var retrofit: Retrofit? = null
+    private var tracksService: trackApi? = null
     private val tracks = ArrayList<Track>()
     private val adapter = TracksAdapter { selectedTrack ->
         addTrackToHistory(selectedTrack) // Сохраняем только выбранный трек
+
+        val mediaIntent = Intent(this, MediaActivity::class.java)
+        mediaIntent.putExtra("TRACK_NAME", selectedTrack.trackName)
+        mediaIntent.putExtra("TRACK_ARTIST_NAME", selectedTrack.artistName)
+        mediaIntent.putExtra("TRACK_TIME", selectedTrack.trackTimeMillis)
+        mediaIntent.putExtra("TRACK_ARTWORK_URL", selectedTrack.artworkUrl100)
+        mediaIntent.putExtra("TRACK_YEAR", selectedTrack.releaseDate)
+        mediaIntent.putExtra("TRACK_GENRE", selectedTrack.primaryGenreName)
+        mediaIntent.putExtra("TRACK_COUNTRY", selectedTrack.country)
+        mediaIntent.putExtra("TRACK_ALBUM", selectedTrack.collectionName)
+        startActivity(mediaIntent)
     }
     private var tracksHistory = ArrayList<Track>()
- /*   private val adapterHistoryList = TracksAdapter { selectedTrack ->
-        val updatedList = searchHistoryHelper.addTrack(tracksHistory, selectedTrack)
-        tracksHistory.clear()
-        tracksHistory.addAll(updatedList)
-        searchHistoryHelper.saveHistory(tracksHistory)
-        adapterHistoryList.refresh()
-    }
-*/
     private lateinit var adapterHistoryList: TracksAdapter
-
     private fun loadHistoryFromPreferences() {
         val loadedList = searchHistoryHelper.loadHistory()
         tracksHistory.clear()
         tracksHistory.addAll(loadedList)
         adapterHistoryList.tracks = tracksHistory
         adapterHistoryList.refresh()
-
     }
-
     private fun addTrackToHistory(track: Track) {
         val updatedList = searchHistoryHelper.addTrack(tracksHistory, track)
         tracksHistory.clear()
         tracksHistory.addAll(updatedList)
         searchHistoryHelper.saveHistory(tracksHistory)
         adapterHistoryList.refresh()
-
-        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -118,6 +110,14 @@ class SearchActivity : AppCompatActivity() {
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
             insets
         }
+
+        val trackBaseUrl = getString(R.string.UrlSource)
+        retrofit = Retrofit.Builder()
+            .baseUrl(trackBaseUrl)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+
+        tracksService = retrofit?.create(trackApi::class.java)
 
         TittleSearch = findViewById<MaterialToolbar>(R.id.TittleSearch)
         TittleSearch.setNavigationOnClickListener {
@@ -134,6 +134,17 @@ class SearchActivity : AppCompatActivity() {
         rvTrackHistory.adapter = adapterHistoryList
 
         adapterHistoryList.clickListener = { selectedTrack ->
+            val mediaIntent = Intent(this, MediaActivity::class.java)
+            mediaIntent.putExtra("TRACK_NAME", selectedTrack.trackName)
+            mediaIntent.putExtra("TRACK_ARTIST_NAME", selectedTrack.artistName)
+            mediaIntent.putExtra("TRACK_TIME", selectedTrack.trackTimeMillis)
+            mediaIntent.putExtra("TRACK_ARTWORK_URL", selectedTrack.artworkUrl100)
+            mediaIntent.putExtra("TRACK_YEAR", selectedTrack.releaseDate)
+            mediaIntent.putExtra("TRACK_GENRE", selectedTrack.primaryGenreName)
+            mediaIntent.putExtra("TRACK_COUNTRY", selectedTrack.country)
+            mediaIntent.putExtra("TRACK_ALBUM", selectedTrack.collectionName)
+            startActivity(mediaIntent)
+
             val updatedList = searchHistoryHelper.addTrack(tracksHistory, selectedTrack)
             tracksHistory.clear()
             tracksHistory.addAll(updatedList)
@@ -141,7 +152,7 @@ class SearchActivity : AppCompatActivity() {
             adapterHistoryList.refresh()
         }
 
-        sharedPreferences  = getSharedPreferences("history_tracks", MODE_PRIVATE)
+        sharedPreferences  = getSharedPreferences(HISTORY_TRACKS_KEY, MODE_PRIVATE)
         searchHistoryHelper = SearchHistory(sharedPreferences)
 
         loadHistoryFromPreferences()
@@ -216,8 +227,8 @@ class SearchActivity : AppCompatActivity() {
 
     private fun commonSearch() {
 
-        if (inputEditText.text.isNotEmpty()) {
-            TracksService.findTrack(inputEditText.text.toString())
+        if (inputEditText.text.isNotEmpty() && tracksService != null) {
+            tracksService!!.findTrack(inputEditText.text.toString())
                 .enqueue(object : Callback<TrackResponse> {
                     override fun onResponse(
                         call: Call<TrackResponse>,
@@ -226,28 +237,22 @@ class SearchActivity : AppCompatActivity() {
                         if (response.code() == 200) {
                             tracks.clear()
                             if (response.body()?.results?.isNotEmpty() == true) {
-
                                 val results = response.body()?.results
                                 if (results != null) {
                                     tracks.addAll(results)
-                                    //adapter.notifyDataSetChanged()
                                 }
-                                //adapter.notifyDataSetChanged()
                                 mesBreakConnect.visibility= View.GONE
                                 mesBreakSearch.visibility= View.GONE
                                 rvTrack.visibility= View.VISIBLE
                             }
                             if (tracks.isEmpty()) {
-                                //adapter.notifyDataSetChanged()
                                 mesBreakConnect.visibility= View.GONE
                                 mesBreakSearch.visibility= View.VISIBLE
                             }
                         } else {
                             tracks.clear()
-                            //adapter.notifyDataSetChanged()
                             mesBreakConnect.visibility= View.VISIBLE
                             mesBreakSearch.visibility= View.GONE
-
                         }
                         adapter.notifyDataSetChanged()
                     }
@@ -260,21 +265,10 @@ class SearchActivity : AppCompatActivity() {
                 })
         }
     }
-
     fun showHistory(isTextEmpty: Boolean, isInFocus: Boolean) {
 
         val historyMode = isTextEmpty && isInFocus && !tracksHistory.isEmpty()
             historyBlock.visibility = if (historyMode)  View.VISIBLE else View.GONE
             searchBlock.visibility  = if (!historyMode) View.VISIBLE else View.GONE
     }
-
-  /*  private fun setupHistoryAdapterClickHandler() {
-        adapterHistoryList.onTrackClick = { selectedTrack ->
-            val updatedList = searchHistoryHelper.addTrack(tracksHistory, selectedTrack)
-            tracksHistory.clear()
-            tracksHistory.addAll(updatedList)
-            searchHistoryHelper.saveHistory(tracksHistory)
-            adapterHistoryList.refresh()
-        }}
-*/
 }
