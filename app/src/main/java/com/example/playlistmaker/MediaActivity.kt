@@ -4,6 +4,7 @@ import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.util.TypedValue
 import android.view.View
 import android.widget.ImageView
@@ -152,14 +153,18 @@ class MediaActivity : AppCompatActivity() {
         }
     }
     private fun preparePlayer() {
-        mediaPlayer.setDataSource(previewUrl)
-        mediaPlayer.prepareAsync()
-        mediaPlayer.setOnPreparedListener {
-            playerState = STATE_PREPARED
-        }
-        mediaPlayer.setOnCompletionListener {
-            playerState = STATE_PREPARED
-
+        try {
+            mediaPlayer.setDataSource(previewUrl)
+            mediaPlayer.prepareAsync()
+            mediaPlayer.setOnPreparedListener {
+                playerState = STATE_PREPARED
+            }
+            mediaPlayer.setOnCompletionListener {
+                playerState = STATE_PREPARED
+            }
+        } catch (e: Exception) {
+            Log.e("MediaPlayer", e.message.toString())
+            playerState = STATE_DEFAULT
         }
     }
     private fun startPlayer() {
@@ -172,15 +177,14 @@ class MediaActivity : AppCompatActivity() {
         mediaPlayer.pause()
         buttonTrackPlay.setImageResource  (R.drawable.button_track_play)
         playerState = STATE_PAUSED
-        //playbackTimeStopUpdate()
+        playbackTimeStopUpdate()
     }
     fun playbackTimeUpdate(){
         val timePlayback = DURATION_PLAYBACK_DELAY - mediaPlayer.currentPosition.toLong()
         if (timePlayback>0L) {
             if (playerState == STATE_PLAYING) {
-                //    playbackTime.text = SimpleDateFormat("mm:ss", Locale.getDefault()).format(timePlayback)
+                playbackTime.text = SimpleDateFormat("mm:ss", Locale.getDefault()).format(timePlayback)
                 handler.postDelayed({ playbackTimeUpdate() }, UPDATE_PLAYBACK_DELAY)
-                //
             }
         }
         else {
