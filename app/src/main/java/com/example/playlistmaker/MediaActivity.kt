@@ -161,6 +161,9 @@ class MediaActivity : AppCompatActivity() {
             }
             mediaPlayer.setOnCompletionListener {
                 playerState = STATE_PREPARED
+                playbackTime.text = getString(R.string.EndTimeTrack)
+                buttonTrackPlay.setImageResource(R.drawable.button_track_play)
+                playbackTimeStopUpdate()
             }
         } catch (e: Exception) {
             Log.e("MediaPlayer", e.message.toString())
@@ -171,6 +174,7 @@ class MediaActivity : AppCompatActivity() {
         mediaPlayer.start()
         buttonTrackPlay.setImageResource  (R.drawable.button_track_pause)
         playerState = STATE_PLAYING
+        playbackTime.text = getString(R.string.EndTimeTrack)
         playbackTimeUpdate()
     }
     private fun pausePlayer() {
@@ -180,14 +184,12 @@ class MediaActivity : AppCompatActivity() {
         playbackTimeStopUpdate()
     }
     fun playbackTimeUpdate(){
-        val timePlayback = DURATION_PLAYBACK_DELAY - mediaPlayer.currentPosition.toLong()
-        if (timePlayback>0L) {
-            if (playerState == STATE_PLAYING) {
-                playbackTime.text = SimpleDateFormat("mm:ss", Locale.getDefault()).format(timePlayback)
-                handler.postDelayed({ playbackTimeUpdate() }, UPDATE_PLAYBACK_DELAY)
-            }
-        }
-        else {
+        val timePlayback = mediaPlayer.currentPosition
+        playbackTime.text = SimpleDateFormat("mm:ss", Locale.getDefault()).format(timePlayback)
+        if (timePlayback < DURATION_PLAYBACK_DELAY) {
+            handler.postDelayed(playbackTimeRunnable, UPDATE_PLAYBACK_DELAY)
+        } else {
+            // Трек закончился — сбрасываем время и меняем кнопку
             playbackTime.text = getString(R.string.EndTimeTrack)
             pausePlayer()
         }
