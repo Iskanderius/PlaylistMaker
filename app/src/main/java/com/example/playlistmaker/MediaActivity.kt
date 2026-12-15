@@ -1,7 +1,12 @@
 package com.example.playlistmaker
 
+import android.media.MediaPlayer
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.util.TypedValue
+import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
@@ -10,8 +15,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners
+
 import java.text.SimpleDateFormat
 import java.util.Locale
+import kotlin.time.Duration
+
 class MediaActivity : AppCompatActivity() {
     private lateinit var  trackName : TextView
     private lateinit var  artistName : TextView
@@ -25,6 +33,21 @@ class MediaActivity : AppCompatActivity() {
     private lateinit var  buttonTrackAdd : ImageView
     private lateinit var  buttonTrackLike : ImageView
     private lateinit var imageUrl : String
+    private lateinit var previewUrl : String
+    private lateinit var playbackTime : TextView
+    private var playbackTimeRunnable = Runnable {playbackTimeUpdate()}
+    private val handler = Handler(Looper.getMainLooper())
+    private var mediaPlayer = MediaPlayer()
+    private var playerState = STATE_DEFAULT
+    companion object {
+        private const val STATE_DEFAULT = 0
+        private const val STATE_PREPARED = 1
+        private const val STATE_PLAYING = 2
+        private const val STATE_PAUSED = 3
+        private const val UPDATE_PLAYBACK_DELAY = 1000L
+        private const val START_PLAYBACK_DELAY = 300L
+        private const val DURATION_PLAYBACK_DELAY = 30000L
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,17 +67,13 @@ class MediaActivity : AppCompatActivity() {
             .placeholder(R.drawable.placeholder)
             .transform(RoundedCorners(dpToPx(8.toFloat())))
             .into(findViewById(R.id.tvArtworkUrl500))
-
             buttonBack=findViewById<ImageView>(R.id.Back)
             buttonBack.setOnClickListener {
                 finish()
             }
-
-        var  trackPlay : Boolean = true
         buttonTrackPlay=findViewById<ImageView>(R.id.buttonTrackPlay)
         buttonTrackPlay.setOnClickListener {
-            trackPlay = !trackPlay
-            buttonTrackPlay.setImageResource(if (trackPlay) R.drawable.button_track_play else R.drawable.button_track_pause)
+        playbackControl()
         }
         var  trackAdded : Boolean = true
         buttonTrackAdd=findViewById<ImageView>(R.id.buttonTrackAdd)
@@ -69,6 +88,7 @@ class MediaActivity : AppCompatActivity() {
             trackLiked = !trackLiked
             buttonTrackLike.setImageResource(if (trackLiked) R.drawable.button_track_nolike else R.drawable.button_track_like)
         }
+        if (previewUrl!=null) preparePlayer()
     }
     private fun dpToPx(dp: Float): Int {
         return TypedValue.applyDimension(
@@ -95,6 +115,7 @@ class MediaActivity : AppCompatActivity() {
         trackGenre = findViewById<android.widget.TextView>(R.id.trackGenre)
         trackCountry = findViewById<android.widget.TextView>(R.id.trackCountry)
         trackAlbum = findViewById<android.widget.TextView>(R.id.trackAlbum)
+        playbackTime=findViewById<TextView>(R.id.playbackTime)
     }
     private fun catchDataFromSearchActivity() {
         trackName.text= intent.getStringExtra("TRACK_NAME") ?: getString(R.string.withoutTrack)
@@ -103,6 +124,7 @@ class MediaActivity : AppCompatActivity() {
         trackGenre.text= intent.getStringExtra("TRACK_GENRE") ?: getString(R.string.withoutData)
         trackCountry.text= intent.getStringExtra("TRACK_COUNTRY") ?: getString(R.string.withoutData)
         trackAlbum.text= intent.getStringExtra("TRACK_ALBUM") ?: getString(R.string.withoutData)
+        previewUrl=  intent.getStringExtra("TRACK_PREVIEWURL") ?: getString(R.string.withoutData)
         val artworkUrl = intent.getStringExtra("TRACK_ARTWORK_URL")
         imageUrl = artworkUrl?.replaceAfterLast("/", "512x512bb.jpg") ?: getString(R.string.withoutData)
         trackYear.text= when {
@@ -110,4 +132,70 @@ class MediaActivity : AppCompatActivity() {
             else -> getString(R.string.withoutData)
         }
     }
+    override fun onPause() {
+        super.onPause()
+        pausePlayer()
+    }
+    override fun onDestroy() {
+        super.onDestroy()
+        mediaPlayer.release()
+        playerState = STATE_DEFAULT
+        playbackTimeStopUpdate()
+    }
+    private fun playbackControl() {
+        when(playerState) {
+            STATE_PLAYING -> {
+                pausePlayer()
+            }
+            STATE_PREPARED, STATE_PAUSED -> {
+                startPlayer()
+            }
+        }
+    }
+    private fun preparePlayer() {
+        try {
+            mediaPlayer.setDataSource(previewUrl)
+            mediaPlayer.prepareAsync()
+            mediaPlayer.setOnPreparedListener {
+                playerState = STATE_PREPARED
+            }
+            mediaPlayer.setOnCompletionListener {
+                playerState = STATE_PREPARED
+                playbackTime.text = getString(R.string.EndTimeTrack)
+                buttonTrackPlay.setImageResource(R.drawable.button_track_play)
+                playbackTimeStopUpdate()
+            }
+        } catch (e: Exception) {
+            Log.e("MediaPlayer", e.message.toString())
+            playerState = STATE_DEFAULT
+        }
+    }
+    private fun startPlayer() {
+        mediaPlayer.start()
+        buttonTrackPlay.setImageResource  (R.drawable.button_track_pause)
+        playerState = STATE_PLAYING
+        playbackTime.text = getString(R.string.EndTimeTrack)
+        playbackTimeUpdate()
+    }
+    private fun pausePlayer() {
+        mediaPlayer.pause()
+        buttonTrackPlay.setImageResource  (R.drawable.button_track_play)
+        playerState = STATE_PAUSED
+        playbackTimeStopUpdate()
+    }
+    fun playbackTimeUpdate(){
+        val timePlayback = mediaPlayer.currentPosition
+        playbackTime.text = SimpleDateFormat("mm:ss", Locale.getDefault()).format(timePlayback)
+        if (timePlayback < DURATION_PLAYBACK_DELAY) {
+            handler.postDelayed(playbackTimeRunnable, UPDATE_PLAYBACK_DELAY)
+        } else {
+            // Трек закончился — сбрасываем время и меняем кнопку
+            playbackTime.text = getString(R.string.EndTimeTrack)
+            pausePlayer()
+        }
+    }
+    fun playbackTimeStopUpdate(){
+        handler.removeCallbacks(playbackTimeRunnable)
+    }
 }
+

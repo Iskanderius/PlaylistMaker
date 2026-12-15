@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.TextWatcher
 import android.widget.EditText
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +21,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -40,7 +43,6 @@ class SearchActivity : AppCompatActivity() {
     private lateinit var inputEditText: EditText
     private lateinit var TittleSearch: MaterialToolbar
     private lateinit var clearHistiry: MaterialButton
-
     private lateinit var  mesBreakConnect : LinearLayout
     private lateinit var  mesBreakSearch: LinearLayout
     private lateinit var rvTrack :RecyclerView
@@ -50,6 +52,10 @@ class SearchActivity : AppCompatActivity() {
     private lateinit var sharedPreferences: SharedPreferences
     private lateinit var searchHistoryHelper: SearchHistory
     private var searchInput: String = AMOUNT_DEF
+    private var isClickAllowed = true
+    private val handler = Handler(Looper.getMainLooper())
+    private val searchRunnable = Runnable {commonSearch()}
+    private lateinit var progressBarBlock : ConstraintLayout
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(PRODUCT_AMOUNT, searchInput)
@@ -60,6 +66,8 @@ class SearchActivity : AppCompatActivity() {
         const val AMOUNT_DEF = ""
         const val HISTORY_TRACKS_KEY = "history_tracks"  // ключ для списка треков
         const val MAX_HISTORY_SIZE = 10  // максимум треков в истории
+        private const val CLICK_DEBOUNCE_DELAY = 1000L //задержка на повторное нажатие списка
+        private const val SEARCH_DEBOUNCE_DELAY = 2000L // задержка на ввод последнего символа с клавиатуры
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
@@ -71,18 +79,20 @@ class SearchActivity : AppCompatActivity() {
     private var tracksService: trackApi? = null
     private val tracks = ArrayList<Track>()
     private val adapter = TracksAdapter { selectedTrack ->
-        addTrackToHistory(selectedTrack) // Сохраняем только выбранный трек
-
-        val mediaIntent = Intent(this, MediaActivity::class.java)
-        mediaIntent.putExtra("TRACK_NAME", selectedTrack.trackName)
-        mediaIntent.putExtra("TRACK_ARTIST_NAME", selectedTrack.artistName)
-        mediaIntent.putExtra("TRACK_TIME", selectedTrack.trackTimeMillis)
-        mediaIntent.putExtra("TRACK_ARTWORK_URL", selectedTrack.artworkUrl100)
-        mediaIntent.putExtra("TRACK_YEAR", selectedTrack.releaseDate)
-        mediaIntent.putExtra("TRACK_GENRE", selectedTrack.primaryGenreName)
-        mediaIntent.putExtra("TRACK_COUNTRY", selectedTrack.country)
-        mediaIntent.putExtra("TRACK_ALBUM", selectedTrack.collectionName)
-        startActivity(mediaIntent)
+        if (clickDebounce()) {
+            addTrackToHistory(selectedTrack) // Сохраняем только выбранный трек
+            val mediaIntent = Intent(this, MediaActivity::class.java)
+            mediaIntent.putExtra("TRACK_NAME", selectedTrack.trackName)
+            mediaIntent.putExtra("TRACK_ARTIST_NAME", selectedTrack.artistName)
+            mediaIntent.putExtra("TRACK_TIME", selectedTrack.trackTimeMillis)
+            mediaIntent.putExtra("TRACK_ARTWORK_URL", selectedTrack.artworkUrl100)
+            mediaIntent.putExtra("TRACK_YEAR", selectedTrack.releaseDate)
+            mediaIntent.putExtra("TRACK_GENRE", selectedTrack.primaryGenreName)
+            mediaIntent.putExtra("TRACK_COUNTRY", selectedTrack.country)
+            mediaIntent.putExtra("TRACK_ALBUM", selectedTrack.collectionName)
+            mediaIntent.putExtra("TRACK_PREVIEWURL", selectedTrack.previewUrl)
+            startActivity(mediaIntent)
+        }
     }
     private var tracksHistory = ArrayList<Track>()
     private lateinit var adapterHistoryList: TracksAdapter
@@ -134,22 +144,25 @@ class SearchActivity : AppCompatActivity() {
         rvTrackHistory.adapter = adapterHistoryList
 
         adapterHistoryList.clickListener = { selectedTrack ->
-            val mediaIntent = Intent(this, MediaActivity::class.java)
-            mediaIntent.putExtra("TRACK_NAME", selectedTrack.trackName)
-            mediaIntent.putExtra("TRACK_ARTIST_NAME", selectedTrack.artistName)
-            mediaIntent.putExtra("TRACK_TIME", selectedTrack.trackTimeMillis)
-            mediaIntent.putExtra("TRACK_ARTWORK_URL", selectedTrack.artworkUrl100)
-            mediaIntent.putExtra("TRACK_YEAR", selectedTrack.releaseDate)
-            mediaIntent.putExtra("TRACK_GENRE", selectedTrack.primaryGenreName)
-            mediaIntent.putExtra("TRACK_COUNTRY", selectedTrack.country)
-            mediaIntent.putExtra("TRACK_ALBUM", selectedTrack.collectionName)
-            startActivity(mediaIntent)
+            if (clickDebounce()) {
+                val mediaIntent = Intent(this, MediaActivity::class.java)
+                mediaIntent.putExtra("TRACK_NAME", selectedTrack.trackName)
+                mediaIntent.putExtra("TRACK_ARTIST_NAME", selectedTrack.artistName)
+                mediaIntent.putExtra("TRACK_TIME", selectedTrack.trackTimeMillis)
+                mediaIntent.putExtra("TRACK_ARTWORK_URL", selectedTrack.artworkUrl100)
+                mediaIntent.putExtra("TRACK_YEAR", selectedTrack.releaseDate)
+                mediaIntent.putExtra("TRACK_GENRE", selectedTrack.primaryGenreName)
+                mediaIntent.putExtra("TRACK_COUNTRY", selectedTrack.country)
+                mediaIntent.putExtra("TRACK_ALBUM", selectedTrack.collectionName)
+                mediaIntent.putExtra("TRACK_PREVIEWURL", selectedTrack.previewUrl)
+                startActivity(mediaIntent)
 
-            val updatedList = searchHistoryHelper.addTrack(tracksHistory, selectedTrack)
-            tracksHistory.clear()
-            tracksHistory.addAll(updatedList)
-            searchHistoryHelper.saveHistory(tracksHistory)
-            adapterHistoryList.refresh()
+                val updatedList = searchHistoryHelper.addTrack(tracksHistory, selectedTrack)
+                tracksHistory.clear()
+                tracksHistory.addAll(updatedList)
+                searchHistoryHelper.saveHistory(tracksHistory)
+                adapterHistoryList.refresh()
+            }
         }
 
         sharedPreferences  = getSharedPreferences(HISTORY_TRACKS_KEY, MODE_PRIVATE)
@@ -171,7 +184,7 @@ class SearchActivity : AppCompatActivity() {
                         tracks.clear()
                         adapter.notifyDataSetChanged()
                         rvTrack.visibility= View.GONE
-                        showHistory(isTextEmpty = true, isInFocus = inputEditText.hasFocus())
+                        showBlock(isTextEmpty = true, isInFocus = inputEditText.hasFocus(), waitResponse = false)
                         return@setOnTouchListener true
                     }
                 }
@@ -185,6 +198,7 @@ class SearchActivity : AppCompatActivity() {
         searchBlock = findViewById<ConstraintLayout>(R.id.searchBlock)
         historyBlock= findViewById<LinearLayout>(R.id.historyBlock)
         clearHistiry= findViewById<MaterialButton>(R.id.clearHistiry)
+        progressBarBlock= findViewById<ConstraintLayout>(R.id.progressBarBlock)
         inputEditText.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 commonSearch()
@@ -200,14 +214,15 @@ class SearchActivity : AppCompatActivity() {
             tracksHistory.clear()
             adapterHistoryList.notifyDataSetChanged()
             searchHistoryHelper.saveHistory(emptyList())
-            showHistory(isTextEmpty = true, isInFocus = inputEditText.hasFocus())
+            showBlock(isTextEmpty = true, isInFocus = inputEditText.hasFocus(), waitResponse = false)
          }
 
         val simpleTextWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchDebounce()
                 searchInput = s.toString()
-                showHistory(isTextEmpty = s.isNullOrEmpty(), isInFocus = inputEditText.hasFocus())
+                showBlock(isTextEmpty = s.isNullOrEmpty(), isInFocus = inputEditText.hasFocus(), waitResponse = false)
                 if (s.isNullOrEmpty()) {
                     inputEditText.setCompoundDrawablesWithIntrinsicBounds(R.drawable.loupe, 0, 0, 0)
                 } else {
@@ -221,19 +236,22 @@ class SearchActivity : AppCompatActivity() {
         inputEditText.setText(searchInput)
 
         inputEditText.setOnFocusChangeListener { view, hasFocus ->
-            showHistory(isTextEmpty = inputEditText.text.isEmpty(), isInFocus = hasFocus)
+            showBlock(isTextEmpty = inputEditText.text.isEmpty(), isInFocus = hasFocus, waitResponse = false)
         }
     }
 
     private fun commonSearch() {
 
         if (inputEditText.text.isNotEmpty() && tracksService != null) {
+            handler.removeCallbacks(searchRunnable)
+            showBlock(isTextEmpty = inputEditText.text.isEmpty(), isInFocus = inputEditText.hasFocus(), waitResponse = true)
             tracksService!!.findTrack(inputEditText.text.toString())
                 .enqueue(object : Callback<TrackResponse> {
                     override fun onResponse(
                         call: Call<TrackResponse>,
                         response: Response<TrackResponse>
                     ) {
+                        showBlock(isTextEmpty = inputEditText.text.isEmpty(), isInFocus = inputEditText.hasFocus(), waitResponse = false)
                         if (response.code() == 200) {
                             tracks.clear()
                             if (response.body()?.results?.isNotEmpty() == true) {
@@ -257,6 +275,7 @@ class SearchActivity : AppCompatActivity() {
                         adapter.notifyDataSetChanged()
                     }
                     override fun onFailure(call: Call<TrackResponse>, t: Throwable) {
+                        showBlock(isTextEmpty = inputEditText.text.isEmpty(), isInFocus = inputEditText.hasFocus(), waitResponse = false)
                         tracks.clear()
                         adapter.notifyDataSetChanged()
                         mesBreakConnect.visibility= View.VISIBLE
@@ -265,10 +284,32 @@ class SearchActivity : AppCompatActivity() {
                 })
         }
     }
-    fun showHistory(isTextEmpty: Boolean, isInFocus: Boolean) {
+    fun showBlock(isTextEmpty: Boolean, isInFocus: Boolean, waitResponse : Boolean) {
 
-        val historyMode = isTextEmpty && isInFocus && !tracksHistory.isEmpty()
+        val historyMode = isTextEmpty && isInFocus && !tracksHistory.isEmpty() && !waitResponse
+        val searchMode =  !(isTextEmpty && isInFocus && !tracksHistory.isEmpty()) && !waitResponse
+        val waitResponseMode = waitResponse
+
             historyBlock.visibility = if (historyMode)  View.VISIBLE else View.GONE
-            searchBlock.visibility  = if (!historyMode) View.VISIBLE else View.GONE
+            searchBlock.visibility  = if (searchMode) View.VISIBLE else View.GONE
+            progressBarBlock.visibility  = if (waitResponseMode) View.VISIBLE else View.GONE
+    }
+
+    private fun clickDebounce(): Boolean {
+        val current = isClickAllowed
+        if (isClickAllowed) {
+            isClickAllowed = false
+            handler.postDelayed({ isClickAllowed = true }, CLICK_DEBOUNCE_DELAY)
+        }
+        return current
+    }
+
+    private fun searchDebounce() {
+        handler.removeCallbacks(searchRunnable)
+        handler.postDelayed(searchRunnable, SEARCH_DEBOUNCE_DELAY)
+    }
+    override fun onDestroy() {
+        super.onDestroy()
+        handler.removeCallbacks(searchRunnable)
     }
 }

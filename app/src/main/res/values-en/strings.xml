@@ -36,4 +36,5 @@
     <string name="contentDescriptionTrackLike">Лайкнуть трек</string>
     <string name="withoutData">Данные отсутствуют</string>
     <string name="withoutTrack">Выберите трек</string>
+    <string name="EndTimeTrack">"00:00"</string>
 </resources>

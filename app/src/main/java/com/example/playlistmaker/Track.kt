@@ -9,5 +9,6 @@ data class Track (
     val releaseDate: String, // Год создания трека
     val primaryGenreName: String, // Жанр трека
     val country: String, // Страна производства
-    val collectionName: String // Страна производства
+    val collectionName: String, // Страна производства
+    val previewUrl: String // параметр iTunes Search API передаёт ссылку на отрывок трека
 )
